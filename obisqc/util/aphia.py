@@ -10,6 +10,8 @@ from math import ceil
 import sqlite3
 import json
 import os
+from typing import Optional
+from obisqc.util.timing import Timings, measure
 
 
 logger = logging.getLogger(__name__)
@@ -50,7 +52,7 @@ def get_annotated_list() -> None:
 
 
 def check_annotated_list(taxa):
-    logger.info("Checking annotated list")
+    logger.debug("Checking annotated list")
 
     for key, taxon in taxa.items():
         if taxon.get("scientificName") is not None and taxon.aphiaid is None:
@@ -142,12 +144,9 @@ def chunk_into_n(lst, n):
     return list(map(lambda x: lst[x * size:x * size + size], list(range(n))))
 
 
-def match_with_sqlite(names: list[str]):
+def parse_names(names: list[str]) -> list[tuple]:
+    """Parse names into (canonical, authorship) pairs using gnparser."""
     import gnparser
-
-    logger.info(f"Matching names against sqlite {os.getenv('WORMS_DB_PATH')}")
-
-    # get all canonical names and authorships
 
     parsed_names = []
 
@@ -160,6 +159,23 @@ def match_with_sqlite(names: list[str]):
             parsed_names.append((canonical, authorship))
         else:
             parsed_names.append((None, None))
+
+    return parsed_names
+
+
+def match_with_sqlite(names: list[str], timings: Optional[Timings] = None):
+
+    logger.debug(f"Matching names against sqlite {os.getenv('WORMS_DB_PATH')}")
+
+    with measure(timings, "taxonomy: name parsing (gnparser)"):
+        parsed_names = parse_names(names)
+
+    with measure(timings, "taxonomy: name matching (sqlite)"):
+        return match_parsed_names(parsed_names)
+
+
+def match_parsed_names(parsed_names: list[tuple]):
+    """Match (canonical, authorship) pairs against the WoRMS sqlite database."""
 
     # fetch all matches by canonical name
 
@@ -207,7 +223,7 @@ def match_with_sqlite(names: list[str]):
     return results
 
 
-def match_worms(taxa: Dict[str, AphiaInfo]):
+def match_worms(taxa: Dict[str, AphiaInfo], timings: Optional[Timings] = None):
     """Try to match any records that have a scientificName but no LSID."""
 
     # gather all keys and names that need matching (no LSID, not in matching cache)
@@ -229,7 +245,7 @@ def match_worms(taxa: Dict[str, AphiaInfo]):
 
     if len(names) > 0:
 
-        matches = match_with_sqlite(names)
+        matches = match_with_sqlite(names, timings=timings)
 
         assert (len(matches) == len(names))
         for i in range(0, len(matches)):
@@ -335,7 +351,7 @@ def detect_external(taxa: Dict[str, AphiaInfo]) -> None:
 def fetch(taxa):
     """Fetch Aphia info from WoRMS, including alternative."""
 
-    logger.info("Fetching Aphia info")
+    logger.debug("Fetching Aphia info")
 
     primary_ids = [taxon.aphiaid for taxon in taxa.values() if taxon.aphiaid is not None]
     primary_map = fetch_aphia_batch(primary_ids)

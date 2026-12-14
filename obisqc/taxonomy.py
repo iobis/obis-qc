@@ -5,6 +5,8 @@ import logging
 from obisqc.model import AphiaInfo, Taxon
 from obisqc.util.flags import Flag
 from obisqc.util.aphia import is_accepted, convert_environment
+from obisqc.util.timing import Timings, measure
+from typing import Optional
 
 
 logger = logging.getLogger(__name__)
@@ -12,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 def check_fields(taxa: Dict[str, AphiaInfo]) -> None:
     """Check if taxonomy related fields are present."""
-    logger.info("Checking taxonomy fields")
+    logger.debug("Checking taxonomy fields")
     for key, taxon in taxa.items():
         if taxon.get("scientificName") is None:
             taxon.set_missing("scientificName")
@@ -20,23 +22,39 @@ def check_fields(taxa: Dict[str, AphiaInfo]) -> None:
             taxon.set_missing("scientificNameID")
 
 
-def check_taxa(taxa: Dict[str, AphiaInfo]) -> None:
+def check_taxa(taxa: Dict[str, AphiaInfo], timings: Optional[Timings] = None) -> None:
     """Run all steps for taxonomic quality control."""
 
-    check_fields(taxa)
-    detect_lsid(taxa)
-    detect_external(taxa)
-    match_worms(taxa)
-    check_annotated_list(taxa)
-    fetch(taxa)
+    with measure(timings, "taxonomy: fields and LSIDs"):
+        check_fields(taxa)
+        detect_lsid(taxa)
+    with measure(timings, "taxonomy: external IDs (WoRMS API)"):
+        detect_external(taxa)
+    match_worms(taxa, timings=timings)
+    with measure(timings, "taxonomy: annotated list"):
+        check_annotated_list(taxa)
+    with measure(timings, "taxonomy: Aphia info fetch"):
+        fetch(taxa)
 
 
-def check(records: List[Record]) -> None:
+def check(records: List[Record], timings: Optional[Timings] = None) -> None:
+    with measure(timings, "taxonomy: grouping"):
+        taxa, indexes = group_taxa(records)
 
-    # first map all input rows to sets of taxonomic information
+    # submit all sets of taxonomic information to the aphia component
+
+    logger.debug("Checking %s taxonomy field sets" % (len(taxa.keys())))
+    check_taxa(taxa, timings=timings)
+
+    with measure(timings, "taxonomy: interpretation"):
+        interpret_taxa(records, taxa, indexes)
+
+
+def group_taxa(records: List[Record]):
+    """Map all input rows to unique sets of taxonomic information."""
 
     taxa: Dict[str, Taxon] = {}
-    indexes: Dict[str, List[str]] = {}
+    indexes: Dict[str, List[int]] = {}
 
     for index, record in enumerate(records):
         taxonomy = record.get_taxonomy()
@@ -47,12 +65,11 @@ def check(records: List[Record]) -> None:
             taxa[hash] = taxonomy
             indexes[hash] = [index]
 
-    # submit all sets of taxonomic information to the aphia component
+    return taxa, indexes
 
-    logger.debug("Checking %s taxonomy field sets" % (len(taxa.keys())))
-    check_taxa(taxa)
 
-    # process aphia results
+def interpret_taxa(records: List[Record], taxa: Dict[str, Taxon], indexes: Dict[str, List[int]]) -> None:
+    """Process Aphia results and merge them back into the records."""
 
     for hash, taxon in taxa.items():
 

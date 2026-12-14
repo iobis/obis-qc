@@ -3,6 +3,7 @@ import logging
 from obisqc.util.flags import Flag
 from obisqc.model import Record
 from obisqc import check
+from obisqc.util.timing import Timings
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)-12s %(levelname)-8s %(message)s", datefmt="%H:%M:%S")
@@ -24,6 +25,16 @@ class TestCombined(unittest.TestCase):
         self.assertIn(Flag.ON_LAND, records[0].flags)
         self.assertTrue(records[0].get_interpreted("decimalLongitude") == 7.3)
         self.assertTrue(records[0].get_interpreted("decimalLatitude") == 50.3)
+
+    def test_timings(self):
+        records = [
+            Record(scientificName="Abra alba", decimalLongitude=2.8, decimalLatitude=51.3, eventDate="2021-01-01")
+        ]
+        timings = Timings()
+        check(records, xylookup=True, timings=timings)
+        check(records, xylookup=True, timings=timings)
+        for stage in ["time", "taxonomy: name parsing (gnparser)", "taxonomy: name matching (sqlite)", "location: xylookup"]:
+            self.assertIn(stage, timings.seconds)
 
 
 if __name__ == "__main__":
