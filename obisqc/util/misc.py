@@ -1,5 +1,5 @@
 from typing import List
-import pyxylookup
+import xylookup
 
 from obisqc.model import Record
 
@@ -34,7 +34,7 @@ def do_xylookup(records: List[Record]) -> None:
             indices.append(i)
             coordinates.append([record.get_interpreted("decimalLongitude"), record.get_interpreted("decimalLatitude")])
     if len(coordinates) > 0:
-        xy = pyxylookup.lookup(coordinates, shoredistance=True, grids=True, areas=True)
+        xy = xylookup.lookup(coordinates, shoredistance=True, grids=True, areas=True)
         for i in range(len(indices)):
             output[indices[i]] = xy[i]
     return output

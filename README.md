@@ -47,6 +47,14 @@ python setup.py install
 
 See [tests](https://github.com/iobis/obis-qc/tree/master/test).
 
+#### xylookup data file
+
+Areas, grids and shore distance are looked up locally with [xylookup-local](https://github.com/iobis/xylookup-local). This requires the `xylookup.h5` data file. Set `XYLOOKUP_DATA` to its path when using `check(records, xylookup=True)`. Tests that need the file are skipped if the variable is not set.
+
+```bash
+export XYLOOKUP_DATA=/path/to/xylookup.h5
+```
+
 #### Using a cache to speed up taxonomy checks
 
 By default the taxonomy component fetches information from WoRMS the WoRMS API by AphiaID. If you have a local cache of WoRMS information, you can use that instead of the API connection by providing an object that implements the `fetch()` and `store()` methods. The WoRMS information objects provided to the cache are constructed like this:

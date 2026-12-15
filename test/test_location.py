@@ -1,7 +1,11 @@
+import os
 import unittest
 from obisqc import location
 from obisqc.util.flags import Flag
 from obisqc.model import Record
+
+
+needs_xylookup = unittest.skipUnless(os.environ.get("XYLOOKUP_DATA"), "XYLOOKUP_DATA is not set")
 
 
 class TestLocation(unittest.TestCase):
@@ -110,6 +114,7 @@ class TestLocation(unittest.TestCase):
         self.assertEqual(records[0].get_interpreted("depth"), 6)
         self.assertEqual(records[1].get_interpreted("depth"), 2)
 
+    @needs_xylookup
     def test_depth_exceeds_bath(self):
         records = [
             Record(decimalLongitude=2.1, decimalLatitude=51.3, minimumDepthInMeters=1000),
@@ -164,6 +169,7 @@ class TestLocation(unittest.TestCase):
         self.assertNotIn(Flag.DEPTH_OUT_OF_RANGE, records[0].flags)
         self.assertTrue(records[0].is_invalid("minimumDepthInMeters"))
 
+    @needs_xylookup
     def test_shoredistance(self):
         records = [
             Record(decimalLongitude=2.1, decimalLatitude=51.3),
@@ -176,6 +182,7 @@ class TestLocation(unittest.TestCase):
         self.assertTrue(records[1].get_interpreted("shoredistance") < 0)
         self.assertIn(Flag.ON_LAND, records[1].flags)
 
+    @needs_xylookup
     def test_areas(self):
         records = [
             Record(decimalLongitude=2.1, decimalLatitude=51.3),
@@ -185,6 +192,7 @@ class TestLocation(unittest.TestCase):
         self.assertTrue(len(records[0].get_interpreted("areas")) > 0)
         self.assertTrue(len(records[1].get_interpreted("areas")) == 0)
 
+    @needs_xylookup
     def test_grids(self):
         records = [
             Record(decimalLongitude=2.1, decimalLatitude=51.3)

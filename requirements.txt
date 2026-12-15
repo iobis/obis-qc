@@ -1,6 +1,6 @@
 git+https://github.com/pieterprovoost/isodateparser.git
 git+https://github.com/iobis/pyworms.git
-git+https://github.com/iobis/pyxylookup.git
+git+https://github.com/iobis/xylookup-local.git
 xmltodict==0.13.0
 pytest
 gnparser
