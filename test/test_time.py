@@ -1,4 +1,7 @@
+import os
+import time as system_time
 import unittest
+from unittest.mock import patch
 from obisqc import time
 from obisqc.util.flags import Flag
 from obisqc.model import Record
@@ -24,6 +27,47 @@ class TestTime(unittest.TestCase):
         self.assertEqual(records[2].get_interpreted("date_start"), 0)
         #self.assertEqual(results[2]["annotations"]["date_mid"], 15768000000) # todo: fix
         self.assertEqual(records[2].get_interpreted("date_end"), 31536000000)
+
+    @unittest.skipUnless(hasattr(system_time, "tzset"), "requires tzset")
+    def test_midpoint_year_west_of_utc(self):
+        record = Record(eventDate="2019-12-31/2020-01-02")
+        try:
+            with patch.dict(os.environ, TZ="EST5"):
+                system_time.tzset()
+                time.check_record(record)
+        finally:
+            system_time.tzset()
+        self.assertEqual(record.get_interpreted("date_year"), 2020)
+
+    def test_reversed_intervals(self):
+        for value in (
+            "2020/2019",
+            "2020-03-01/02-29",
+            "2019-05-20T15:00/14:59",
+            "2019-05-20T15:00:01Z/2019-05-20T15:00:00Z",
+            "2019-05-20T23:30-02:00/2019-05-21T01:00Z",
+        ):
+            with self.subTest(eventDate=value):
+                record = Record(eventDate=value)
+                time.check_record(record)
+                self.assertTrue(record.is_invalid("eventDate"))
+                for field in ("date_start", "date_mid", "date_end", "date_year"):
+                    self.assertIsNone(record.get_interpreted(field))
+                self.assertFalse(record.dropped)
+
+    def test_ordered_intervals(self):
+        for value in (
+            "2020/2020",
+            "2020-02-29/03-01",
+            "2019-05-20T15:00/15:00",
+            "2019-05-20T15:00:30/15:00",
+            "2019-05-20T15:00+05:30/2019-05-20T10:00Z",
+        ):
+            with self.subTest(eventDate=value):
+                record = Record(eventDate=value)
+                time.check_record(record)
+                self.assertFalse(record.is_invalid("eventDate"))
+                self.assertIsNotNone(record.get_interpreted("date_start"))
 
     def test_min_date(self):
         records = [
