@@ -1,3 +1,4 @@
+from contextlib import closing
 from typing import Dict
 import pyworms
 import logging
@@ -174,20 +175,28 @@ def match_with_sqlite(names: list[str], timings: Optional[Timings] = None):
         return match_parsed_names(parsed_names)
 
 
+def _parsed_rows(query, values):
+    """Read the parsed table without exceeding SQLite's bound parameter limit."""
+    if not values:
+        return
+
+    with closing(sqlite3.connect(os.getenv("WORMS_DB_PATH"))) as con:
+        con.row_factory = sqlite3.Row
+        # Python < 3.11 cannot read the limit. Older SQLite builds default to 999.
+        limit = con.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER) if hasattr(con, "getlimit") else 999
+        for start in range(0, len(values), limit):
+            batch = values[start:start + limit]
+            placeholders = ",".join("?" * len(batch))
+            yield from con.execute(query.format(placeholders), batch)
+
+
 def match_parsed_names(parsed_names: list[tuple]):
     """Match (canonical, authorship) pairs against the WoRMS sqlite database."""
 
     # fetch all matches by canonical name
 
-    con = sqlite3.connect(os.getenv("WORMS_DB_PATH"))
-    con.row_factory = sqlite3.Row
-    cur = con.cursor()
-
-    canonicals = list(set([name[0] for name in parsed_names if name[0] is not None]))
-    placeholders = ",".join("?" * len(canonicals))
-    
-    cur.execute(f"select * from parsed where canonical in ({placeholders})", canonicals)
-    matches = cur.fetchall()
+    canonicals = list({name[0] for name in parsed_names if name[0] is not None})
+    matches = _parsed_rows("select * from parsed where canonical in ({})", canonicals)
     canonicals_map = {}
     for row in matches:
         canonical = row["canonical"]
@@ -199,8 +208,6 @@ def match_parsed_names(parsed_names: list[tuple]):
             "authorship": row["authorship"],
             "valid_aphiaid": row["valid_aphiaid"]
         })
-
-    con.close()
 
     # get all matches by canonical name and authorship
 
@@ -296,13 +303,8 @@ def fetch_aphia_batch(aphiaids) -> Dict[int, dict]:
     if not unique_ids:
         return {}
 
-    con = sqlite3.connect(os.getenv("WORMS_DB_PATH"))
-    con.row_factory = sqlite3.Row
-    cur = con.cursor()
-    placeholders = ",".join("?" * len(unique_ids))
-    cur.execute(f"select * from parsed where aphiaid in ({placeholders})", unique_ids)
-    result = {int(res["aphiaid"]): row_to_aphia_info(res) for res in cur.fetchall()}
-    con.close()
+    rows = _parsed_rows("select * from parsed where aphiaid in ({})", unique_ids)
+    result = {int(res["aphiaid"]): row_to_aphia_info(res) for res in rows}
 
     for aphiaid in unique_ids:
         if aphiaid not in result:
